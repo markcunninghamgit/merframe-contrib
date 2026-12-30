@@ -19,7 +19,7 @@ use crate::favourites::Favourites;
 use crate::reset_checklist::ResetChecklistManualRowId;
 use crate::trade::Trade;
 
-const MIGRATIONS: [(i64, &str); 6] = [
+const MIGRATIONS: [(i64, &str); 7] = [
     (1, include_str!("sql/0001_init.sql")),
     (2, include_str!("sql/0002_arbitration_runs.sql")),
     (3, include_str!("sql/0003_reset_checklist_ticks.sql")),
@@ -32,6 +32,7 @@ const MIGRATIONS: [(i64, &str); 6] = [
         6,
         include_str!("sql/0006_drop_reset_checklist_kuva_purchases.sql"),
     ),
+    (7, include_str!("sql/0007_web_users.sql")),
 ];
 const LATEST_SCHEMA: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
 const ACCOUNT_SETTING: &str = "account";
@@ -41,6 +42,25 @@ const SNAPSHOT_COLUMNS: &str = "id, taken_at, last_sync_oid, plat, credits, endo
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
 pub struct SnapshotId(pub i64);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebUser {
+    pub username: String,
+    pub password_hash: String,
+    pub role: String,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebSession {
+    pub token_hash: String,
+    pub username: String,
+    pub expires_at: i64,
+    pub role: String,
+    pub enabled: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Snapshot {
@@ -567,6 +587,150 @@ impl Store {
             params![unique_name, at.timestamp_millis()],
         )?;
         Ok(true)
+    }
+
+    pub fn web_user(&self, username: &str) -> Result<Option<WebUser>> {
+        self.connection
+            .query_row(
+                "SELECT username, password_hash, role, enabled, created_at, updated_at \
+                 FROM web_users WHERE username = ?1",
+                params![username],
+                |row| {
+                    Ok(WebUser {
+                        username: row.get(0)?,
+                        password_hash: row.get(1)?,
+                        role: row.get(2)?,
+                        enabled: row.get::<_, i64>(3)? != 0,
+                        created_at: row.get(4)?,
+                        updated_at: row.get(5)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub fn web_users(&self) -> Result<Vec<WebUser>> {
+        let mut statement = self.connection.prepare(
+            "SELECT username, password_hash, role, enabled, created_at, updated_at \
+                      FROM web_users ORDER BY username",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WebUser {
+                username: row.get(0)?,
+                password_hash: row.get(1)?,
+                role: row.get(2)?,
+                enabled: row.get::<_, i64>(3)? != 0,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<WebUser>>>()?)
+    }
+
+    pub fn insert_web_user(
+        &self,
+        username: &str,
+        password_hash: &str,
+        role: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool> {
+        let inserted = self.connection.execute(
+            "INSERT INTO web_users (username, password_hash, role, enabled, created_at, updated_at) \
+             VALUES (?1, ?2, ?3, 1, ?4, ?4) ON CONFLICT(username) DO NOTHING",
+            params![username, password_hash, role, now.timestamp_millis()],
+        )?;
+        Ok(inserted > 0)
+    }
+
+    pub fn update_web_user(
+        &self,
+        username: &str,
+        password_hash: Option<&str>,
+        role: Option<&str>,
+        enabled: Option<bool>,
+        now: DateTime<Utc>,
+    ) -> Result<bool> {
+        let updated = self.connection.execute(
+            "UPDATE web_users SET \
+             password_hash = COALESCE(?2, password_hash), \
+             role = COALESCE(?3, role), \
+             enabled = COALESCE(?4, enabled), \
+             updated_at = ?5 \
+             WHERE username = ?1",
+            params![
+                username,
+                password_hash,
+                role,
+                enabled.map(i64::from),
+                now.timestamp_millis()
+            ],
+        )?;
+        Ok(updated > 0)
+    }
+
+    pub fn delete_web_user(&self, username: &str) -> Result<bool> {
+        self.connection
+            .execute(
+                "DELETE FROM web_users WHERE username = ?1",
+                params![username],
+            )
+            .map(|deleted| deleted > 0)
+            .map_err(Into::into)
+    }
+
+    pub fn insert_web_session(
+        &self,
+        token_hash: &str,
+        username: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO web_sessions (token_hash, username, expires_at) VALUES (?1, ?2, ?3)",
+            params![token_hash, username, expires_at.timestamp_millis()],
+        )?;
+        Ok(())
+    }
+
+    pub fn web_session(&self, token_hash: &str) -> Result<Option<WebSession>> {
+        self.connection
+            .query_row(
+                "SELECT web_sessions.token_hash, web_sessions.username, web_sessions.expires_at, \
+                 web_users.role, web_users.enabled \
+                 FROM web_sessions JOIN web_users ON web_users.username = web_sessions.username \
+                 WHERE web_sessions.token_hash = ?1",
+                params![token_hash],
+                |row| {
+                    Ok(WebSession {
+                        token_hash: row.get(0)?,
+                        username: row.get(1)?,
+                        expires_at: row.get(2)?,
+                        role: row.get(3)?,
+                        enabled: row.get::<_, i64>(4)? != 0,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub fn delete_web_session(&self, token_hash: &str) -> Result<bool> {
+        self.connection
+            .execute(
+                "DELETE FROM web_sessions WHERE token_hash = ?1",
+                params![token_hash],
+            )
+            .map(|deleted| deleted > 0)
+            .map_err(Into::into)
+    }
+
+    pub fn delete_expired_web_sessions(&self, now: DateTime<Utc>) -> Result<usize> {
+        self.connection
+            .execute(
+                "DELETE FROM web_sessions WHERE expires_at < ?1",
+                params![now.timestamp_millis()],
+            )
+            .map_err(Into::into)
     }
 
     pub fn save_arbitration_run(
@@ -1202,5 +1366,55 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM migrations", [], |row| row.get(0))
             .unwrap();
         assert_eq!(applied, i64::try_from(MIGRATIONS.len()).unwrap());
+    }
+
+    #[test]
+    fn web_users_roundtrip() {
+        let store = Store::in_memory().unwrap();
+        let now = Utc::now();
+        assert!(!store.web_user("tenno").unwrap().is_some());
+
+        assert!(
+            store
+                .insert_web_user("tenno", "hash", "admin", now)
+                .unwrap()
+        );
+        assert!(
+            !store
+                .insert_web_user("tenno", "hash", "viewer", now)
+                .unwrap()
+        );
+
+        let user = store.web_user("tenno").unwrap().unwrap();
+        assert_eq!(user.role, "admin");
+        assert!(user.enabled);
+        assert_eq!(store.web_users().unwrap().len(), 1);
+
+        assert!(
+            store
+                .update_web_user("tenno", Some("new"), Some("viewer"), Some(false), now)
+                .unwrap()
+        );
+        let user = store.web_user("tenno").unwrap().unwrap();
+        assert_eq!(
+            (
+                user.password_hash.as_str(),
+                user.role.as_str(),
+                user.enabled
+            ),
+            ("new", "viewer", false)
+        );
+
+        store.insert_web_session("token", "tenno", now).unwrap();
+        let session = store.web_session("token").unwrap().unwrap();
+        assert_eq!(session.username, "tenno");
+        assert!(!session.enabled);
+
+        assert!(store.delete_web_session("token").unwrap());
+        assert!(!store.web_session("token").unwrap().is_some());
+
+        assert!(store.delete_web_user("tenno").unwrap());
+        assert!(!store.delete_web_user("tenno").unwrap());
+        assert!(store.web_users().unwrap().is_empty());
     }
 }

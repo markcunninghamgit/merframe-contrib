@@ -38,6 +38,8 @@ pub enum CoreError {
     Timestamp(i64),
     #[error("Relic reward count {0} is out of range")]
     RelicRewardCount(usize),
+    #[error("Hashing a web password failed: {0}")]
+    WebPassword(String),
 }
 
 impl CoreError {

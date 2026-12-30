@@ -21,6 +21,7 @@ pub mod state;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod tray;
+pub mod web_access;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -245,6 +246,7 @@ pub fn run() {
         .on_tray_icon_event(|app, event| tray::on_icon_event(app, &event))
         .setup(move |app| {
             app.manage(EventFeed::default());
+            app.manage(web_access::WebAccess::default());
 
             if let Some(failed) = app.try_state::<reset::FailedReset>() {
                 app.manage(AppStateCell::new_with(Some(Err(failed.0.clone()))));

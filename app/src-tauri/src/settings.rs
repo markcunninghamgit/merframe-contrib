@@ -195,6 +195,8 @@ pub struct Settings {
     #[serde(flatten)]
     pub event_feed: EventFeedSettings,
     #[serde(flatten)]
+    pub web_access: WebAccessSettings,
+    #[serde(flatten)]
     pub reset_checklist: ResetChecklistSettings,
     #[serde(flatten)]
     pub sidebar: SidebarSettings,
@@ -259,6 +261,38 @@ impl EventFeedSettings {
     pub fn check(self) -> anyhow::Result<()> {
         if self.event_feed_enabled && self.event_feed_port < Self::PORT_MIN {
             anyhow::bail!("The event feed port has to be {} or higher", Self::PORT_MIN);
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[serde(default)]
+pub struct WebAccessSettings {
+    pub web_access_enabled: bool,
+    pub web_access_port: u16,
+    pub cloudflare_team: Option<String>,
+    pub cloudflare_aud: Option<String>,
+}
+
+impl WebAccessSettings {
+    pub const PORT_MIN: u16 = 1024;
+
+    pub fn enabled(&self) -> bool {
+        self.web_access_enabled
+    }
+
+    pub fn check(&self) -> anyhow::Result<()> {
+        if self.enabled() && self.web_access_port < Self::PORT_MIN {
+            anyhow::bail!("The web access port has to be {} or higher", Self::PORT_MIN);
+        }
+        if !self.enabled() {
+            return Ok(());
+        }
+        if self.cloudflare_aud.is_some() && self.cloudflare_team.is_none() {
+            anyhow::bail!("The Cloudflare Access audience needs a team domain");
         }
 
         Ok(())
@@ -638,6 +672,7 @@ impl Default for Settings {
             window_close_behavior: WindowCloseBehavior::default(),
             tray_icon_style: TrayIconStyle::default(),
             event_feed: EventFeedSettings::default(),
+            web_access: WebAccessSettings::default(),
             reset_checklist: ResetChecklistSettings::default(),
             sidebar: SidebarSettings::default(),
             status_bar: StatusBarSettings::default(),

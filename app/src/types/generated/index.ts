@@ -298,6 +298,7 @@ export type * from "./VendorWeeklyOffer";
 export type * from "./VosforPackCompletion";
 export type * from "./VosforPackNeededArcane";
 export type * from "./VosforPackRow";
+export type * from "./WebAccessSettings";
 export type * from "./WindowCloseBehavior";
 export type * from "./WorldBounty";
 export type * from "./WorldBountyAlert";

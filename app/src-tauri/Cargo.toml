@@ -15,14 +15,18 @@ tauri-build = { workspace = true }
 
 [dependencies]
 anyhow = { workspace = true }
+argon2 = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 futures-util = { workspace = true }
 indexmap = { workspace = true }
+jsonwebtoken = { workspace = true }
 keyring = { workspace = true }
+rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tauri = { workspace = true, features = ["protocol-asset"] }
 tauri-plugin-clipboard-manager = { workspace = true }
 tauri-plugin-dialog = { workspace = true }

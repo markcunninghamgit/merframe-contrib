@@ -59,6 +59,10 @@ tauri-plugin-single-instance = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 keyring = "4"
 schemars = { version = "1", features = ["chrono04"] }
+argon2 = "0.5"
+rand = "0.9"
+sha2 = "0.10"
+jsonwebtoken = "10"
 wf-mem = { path = "crates/wf-mem" }
 wf-scan = { path = "crates/wf-scan" }
 wf-inventory = { path = "crates/wf-inventory" }

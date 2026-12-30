@@ -18,6 +18,7 @@ use crate::overlay::{self, OverlayState};
 pub use crate::runtime::market_loop::MarketAutoClose;
 use crate::settings::{self, DiscordMirroredAlert, FirstStartDisclosure, Settings};
 use crate::state::{AppState, GameStatus, InventorySource, lock, read, write};
+use crate::web_access;
 
 mod attach;
 mod feeds;
@@ -95,6 +96,7 @@ fn spawn<R: Runtime>(app: AppHandle<R>, state: Arc<AppState>) {
     tauri::async_runtime::spawn(market_task(app.clone(), Arc::clone(&state)));
     tauri::async_runtime::spawn(market_presence_task(app.clone(), Arc::clone(&state)));
     tauri::async_runtime::spawn(event_feed::serve(app.clone(), Arc::clone(&state)));
+    tauri::async_runtime::spawn(web_access::serve(app.clone(), Arc::clone(&state)));
     tauri::async_runtime::spawn(price_task(app, state));
 }
 

@@ -107,6 +107,7 @@ pub use stats::{
 };
 pub use store::{
     RelicOpening, Snapshot, SnapshotId, StatPoint, Store, StoredDelta, StoredTrade, TimeRange,
+    WebSession, WebUser,
 };
 pub use syndicates::{
     SyndicateDailyStanding, SyndicateKind, SyndicateNeededItem, SyndicateOfferRow,

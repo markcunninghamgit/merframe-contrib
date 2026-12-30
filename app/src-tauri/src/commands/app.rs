@@ -18,6 +18,7 @@ use crate::settings::{self, Settings};
 use crate::sidebar::{SidebarEntry, SidebarSettings};
 use crate::state::{GameStatus, LOG_FILE, lock, read};
 use crate::tray;
+use crate::web_access::{self, WebAccess};
 
 #[tauri::command]
 pub async fn game_status(state: Shared<'_>) -> CommandResult<GameStatus> {
@@ -180,6 +181,7 @@ pub async fn settings_set<R: Runtime>(
 ) -> CommandResult<Settings> {
     let state = ready(&state).await?;
     settings.event_feed.check()?;
+    settings.web_access.check()?;
     let previous = settings::apply(&app, &state, &settings)?;
     if previous.alerts != settings.alerts {
         runtime::emit(&app, AppEvent::WorldStateUpdated);
@@ -190,6 +192,12 @@ pub async fn settings_set<R: Runtime>(
     overlay::apply_from(&app, &state);
     runtime::start(&app, &state);
     app.state::<EventFeed>().configure(settings.event_feed);
+    app.state::<WebAccess>()
+        .configure(
+            &settings.web_access,
+            &state.data_dir.join(web_access::CONFIG_FILE),
+        )
+        .await;
     if previous.event_feed != settings.event_feed {
         event_feed::publish_reset_checklist(&app, &state);
     }
